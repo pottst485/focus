@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clock and Timer</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--dim:.25;--blur:0px;--glass:rgba(12,16,24,.48);--line:rgba(255,255,255,.16)}
+html,body{width:100%;height:100%;overflow:hidden;background:#0b0e14;color:#fff;user-select:none;
+  font-family:"Segoe UI",-apple-system,BlinkMacSystemFont,Roboto,Arial,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+
+.bg{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+#bg-wrap{position:fixed;inset:-30px;filter:blur(var(--blur))}
+#bg-wrap>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:center/cover no-repeat}
+#bg-dim{position:fixed;inset:0;background:rgba(5,8,14,var(--dim));pointer-events:none}
+
+#stage{position:relative;z-index:2;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-between;
+  padding:clamp(62px,8vh,90px) 16px clamp(30px,11.5vh,140px)}
+
+/* Rainmeter clock */
+#clock{display:flex;flex-direction:column;align-items:center;gap:clamp(8px,2.2vh,22px);width:100%;text-shadow:0 2px 14px rgba(0,0,0,.45)}
+#day{display:flex;justify-content:center;gap:clamp(6px,2.4vw,56px);width:100%;height:clamp(40px,min(18vh,10.5vw),200px);filter:drop-shadow(0 3px 12px rgba(0,0,0,.35))}
+#day svg{height:100%;width:auto;min-width:0;overflow:visible;fill:none;stroke:#fff;stroke-width:9;stroke-linejoin:miter}
+#date{font-size:clamp(18px,min(4.4vh,5vw),46px);letter-spacing:.14em;word-spacing:.35em;text-transform:uppercase}
+#time{white-space:nowrap;font-size:clamp(30px,min(11vh,11vw),124px);letter-spacing:.1em;font-variant-numeric:tabular-nums}
+
+/* Timer and stopwatch: frameless, to match the clock */
+#timer{display:flex;flex-direction:column;align-items:center;gap:clamp(6px,1.4vh,12px);width:min(760px,100%);text-shadow:0 2px 12px rgba(0,0,0,.55)}
+#timer{position:relative;isolation:isolate}
+#timer::before{content:"";position:absolute;inset:-30px -60px;z-index:-1;background:radial-gradient(closest-side,rgba(4,10,20,.5),transparent);pointer-events:none}
+#tabs{display:flex;justify-content:center;gap:34px}
+.chip{background:none;border:0;border-bottom:1px solid transparent;padding:4px 0;font-size:12px;letter-spacing:.34em;text-transform:uppercase;opacity:.5}
+.chip:hover{opacity:.85}
+.chip.active{opacity:1;border-bottom-color:#fff}
+#picker{display:flex;align-items:center;justify-content:center;gap:0}
+.col{display:flex;flex-direction:column;align-items:center}
+.col button{background:none;border:0;width:64px;height:clamp(18px,2.8vh,26px);display:grid;place-items:center;opacity:0;transition:opacity .2s;touch-action:none}
+.col button::before{content:"";width:9px;height:9px;border:solid #fff;border-width:1px 0 0 1px;transform:translateY(2px) rotate(45deg)}
+.col button:last-of-type::before{transform:translateY(-2px) rotate(225deg)}
+.col:hover button,.col:focus-within button{opacity:.55}
+.col button:hover{opacity:1}
+@media (hover:none){.col button{opacity:.5}}
+.col input{width:2.1ch;padding:0;background:none;border:0;text-align:center;text-shadow:inherit;
+  font-size:clamp(52px,min(13vh,19vw),120px);font-weight:200;line-height:1;font-variant-numeric:tabular-nums}
+.col input{cursor:pointer;border-radius:0;transition:transform .2s,text-shadow .2s,background-size .25s;
+  background:linear-gradient(#fff,#fff) center bottom/0 2px no-repeat}
+.col input:hover{background-size:20px 2px}
+.col input:focus{outline:0;font-weight:300;transform:scale(1.14);background-size:48px 2px;text-shadow:0 0 18px rgba(255,255,255,.75)}
+.col,.sep{transition:opacity .2s}
+#picker:focus-within .col:not(:focus-within),#picker:focus-within .sep{opacity:.35}
+.col:focus-within small{opacity:1}
+.col input{caret-color:transparent;-webkit-tap-highlight-color:transparent}
+.col input::selection{background:transparent;color:#fff}
+.col small{font-size:10px;letter-spacing:.34em;text-indent:.34em;text-transform:uppercase;opacity:.8}
+.sep{font-size:clamp(36px,min(9vh,12vw),80px);font-weight:200;opacity:.8;margin-bottom:14px}
+#digits{font-size:clamp(40px,min(14vh,11.5vw),128px);font-weight:200;line-height:1.15;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+#progress{width:min(320px,80%);height:1px;background:rgba(255,255,255,.25)}
+#progress i{display:block;height:100%;width:100%;background:#fff;box-shadow:0 0 8px #fff;transform-origin:left;transform:scaleX(0)}
+#laps{list-style:none;width:min(320px,100%);max-height:clamp(40px,9vh,110px);overflow-y:auto;font-size:13px;font-variant-numeric:tabular-nums}
+#laps:empty{display:none}
+#laps li{display:flex;justify-content:space-between;padding:2px 0;border-top:1px solid var(--line)}
+#controls{display:flex;align-items:center;justify-content:center;gap:26px}
+.ctl{width:40px;height:40px;border-radius:50%;background:none;border:0;display:grid;place-items:center;opacity:.9;transition:.2s}
+.ctl:hover{opacity:1;background:rgba(255,255,255,.14)}
+.ctl svg{width:19px;height:19px;fill:none;stroke:#fff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 4px rgba(0,0,0,.6))}
+#start{width:54px;height:54px;border:1px solid rgba(255,255,255,.8);opacity:1}
+#start:hover{background:#fff}
+#start:hover svg{stroke:#0f172a;filter:none}
+#start .i-pause,#start.on .i-play{display:none}
+#start.on .i-pause{display:block}
+.ctl:disabled{opacity:.3;background:none;cursor:default}
+#start:disabled:hover svg{stroke:#fff}
+.end{width:40px}
+.btn{background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:99px;padding:7px 20px;font-size:13px}
+.btn:disabled{opacity:.4;cursor:default}
+.btn:hover{background:rgba(255,255,255,.18)}
+.btn.main{background:#fff;color:#0f172a;font-weight:600;min-width:130px}
+
+
+#actions{position:fixed;top:14px;right:16px;z-index:5;display:flex;gap:8px}
+.icon{width:40px;height:40px;border-radius:50%;background:var(--glass);border:1px solid var(--line);font-size:17px}
+#panel{position:fixed;top:0;right:0;height:100%;width:min(340px,100%);z-index:10;overflow-y:auto;padding:20px;
+  background:rgba(14,17,24,.93);border-left:1px solid var(--line);transform:translateX(105%);transition:transform .25s;visibility:hidden}
+#panel.open{transform:none;visibility:visible}
+#panel h3{font-size:11px;letter-spacing:.12em;text-transform:uppercase;opacity:.6;margin:20px 0 8px}
+#panel label{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;margin:8px 0}
+#panel select{background:#1a1f2b;border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+#panel input[type=range]{width:60%}
+#panel .btn{width:100%;margin-top:6px}
+#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:20;background:#111827;border:1px solid var(--line);
+  border-radius:99px;padding:8px 18px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90%;text-align:center}
+#toast.show{opacity:1}
+
+body.idle #actions{opacity:0;transition:opacity .6s}
+body.idle{cursor:none}
+
+@media (max-height:620px){
+  #stage{padding:58px 12px 8px}
+  #clock{gap:10px;flex-shrink:0}
+  #day{height:min(12vh,9vw)}
+  #date{font-size:min(4.5vh,18px)} #time{font-size:min(9vh,44px)}
+  #timer{gap:2px}
+  .col small{display:none}
+  .col button{height:14px}
+  .col input{font-size:46px} .sep{font-size:34px;margin:0}
+  #digits{font-size:46px}
+  .ctl{width:32px;height:32px} #start{width:38px;height:38px}
+  #laps{max-height:36px}
+}
+/* Large timer: scales with the window */
+#stage{padding-bottom:clamp(14px,5vh,90px)}
+#timer{width:min(900px,100%)}
+.chip{font-size:clamp(11px,1.8vh,15px)}
+.col input{font-size:clamp(46px,min(14vh,17vw),140px)}
+.sep{font-size:clamp(32px,min(9vh,11vw),92px);margin:0}
+#digits{font-size:clamp(42px,min(14vh,10.5vw),140px)}
+#progress{width:min(520px,80%)}
+.ctl{width:clamp(34px,5.5vh,48px);height:clamp(34px,5.5vh,48px)}
+.ctl svg{width:45%;height:45%}
+#start{width:clamp(42px,7vh,60px);height:clamp(42px,7vh,60px)}
+.end{width:clamp(34px,5.5vh,48px)}
+@media (max-height:620px){
+  #timer{gap:0}
+  .col button{height:12px}
+}
+#tabs{margin-top:clamp(4px,1.4vh,14px)}
+#panel{width:min(380px,100%)}
+#gallery{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.tile{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#1a1f2b}
+.tile>button{position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;background:none;border-radius:10px}
+.tile canvas,.tile img,.tile video{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.tile span{position:absolute;left:0;right:0;bottom:0;padding:12px 8px 5px;font-size:11px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  background:linear-gradient(transparent,rgba(0,0,0,.75));pointer-events:none}
+.tile.active::after{content:"";position:absolute;inset:0;border:2px solid #fff;border-radius:10px;pointer-events:none}
+.tile .del{inset:5px 5px auto auto;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.65);font-size:11px}
+.tile .add{display:grid;place-items:center;border:1px dashed rgba(255,255,255,.4);font-size:13px}
+</style>
+</head>
+<body>
+<div id="bg-wrap">
+  <canvas id="bg-canvas"></canvas>
+  <div id="bg-image" hidden></div>
+  <video id="bg-video" muted loop playsinline hidden></video>
+</div>
+<div id="bg-dim"></div>
+<div id="toast" role="status"></div>
+
+<div id="actions">
+  <button class="icon" id="gear" title="Settings" aria-label="Settings">⚙</button>
+</div>
+
+<main id="stage">
+  <section id="clock">
+    <div id="day" role="img"></div>
+    <div id="date"></div>
+    <div id="time"></div>
+  </section>
+
+  <section id="timer" aria-label="Timer and stopwatch">
+    <div id="picker"></div>
+    <div id="digits"></div>
+    <div id="progress"><i></i></div>
+    <ol id="laps" reversed></ol>
+    <div id="controls">
+      <button class="ctl" id="reset" title="Reset (R)" aria-label="Reset"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5"/></svg></button>
+      <button class="ctl" id="start" aria-label="Start"><svg class="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M8.5 5v14M15.5 5v14"/></svg></button>
+      <span class="end"><button class="ctl" id="lap" title="Lap (L)" aria-label="Lap"><svg viewBox="0 0 24 24"><path d="M6 21V4h12l-3 4.5 3 4.5H6"/></svg></button></span>
+    </div>
+    <div class="row" id="tabs">
+      <button class="chip" data-mode="timer">Timer</button>
+      <button class="chip" data-mode="stopwatch">Stopwatch</button>
+    </div>
+  </section>
+</main>
+
+<aside id="panel" aria-label="Settings">
+  <label><strong>Settings</strong><button class="icon" id="close" aria-label="Close">✕</button></label>
+
+  <h3>Backgrounds</h3>
+  <div id="gallery"></div>
+  <input id="file" type="file" accept="video/mp4,video/webm,image/*" multiple hidden>
+  <label>Dim<input id="dim" type="range" min="0" max="85"></label>
+  <label>Blur<input id="blur" type="range" min="0" max="24"></label>
+
+  <h3>Clock</h3>
+  <label>Format<select id="format"><option value="12">12-hour</option><option value="24">24-hour</option></select></label>
+  <label>Show seconds<input id="seconds" type="checkbox"></label>
+  <label>Show date<input id="showDate" type="checkbox"></label>
+  <label>Show clock<input id="showClock" type="checkbox"></label>
+
+  <h3>Alarm</h3>
+  <label>Alarm<select id="alarm"><option value="bell">Soft bell</option><option value="beep">Digital beep</option><option value="gong">Gong</option></select></label>
+  <label>Volume<input id="volume" type="range" min="0" max="100"></label>
+  <button class="btn" id="test">Test alarm</button>
+</aside>
+
+<script>
+(() => {
+"use strict";
+const $ = id => document.getElementById(id);
+const KEY = "offline_focus_timer_v2";
+const DEF = {duration:600,scene:"forest",dim:20,blur:0,format:"12",seconds:false,
+  showDate:true,showClock:true,alarm:"bell",volume:70};
+let p = {...DEF};
+try {
+  const s = JSON.parse(localStorage.getItem(KEY));
+  if (s) p = {...p, ...s};
+} catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch {} };
+p.duration = 0; // the timer always opens at 00:00:00; other settings are remembered
+
+let toastT;
+function toast(msg){ $("toast").textContent = msg; $("toast").classList.add("show");
+  clearTimeout(toastT); toastT = setTimeout(() => $("toast").classList.remove("show"), 3000); }
+
+/* ---------- Clock: geometric day lettering drawn as SVG (no font needed) ---------- */
+const G = { // [width, path] on a 100-unit-tall grid
+  A:[100,"M0 100 L50 0 L100 100"], D:[82,"M4 0 H45 C90 0 90 100 45 100 H4 V22"],
+  E:[70,"M0 4 H70 M0 50 H70 M0 96 H70"], F:[70,"M0 4 H70 M4 100 V50 H66"],
+  H:[76,"M4 0 V100 M72 0 V100 M4 50 H72"], I:[10,"M5 0 V100"],
+  M:[96,"M4 100 V4 L48 58 L92 4 V100"], N:[80,"M4 100 V6 L76 94 V0"],
+  O:[100,"M50 4 C111 4 111 96 50 96 C-11 96 -11 4 50 4"],
+  R:[76,"M4 100 V4 H48 C82 4 82 52 48 52 H22 M42 52 L74 100"],
+  S:[74,"M72 4 H28 C-4 4 -4 50 28 50 H46 C78 50 78 96 46 96 H0"],
+  T:[80,"M0 4 H80 M40 24 V100"], U:[80,"M4 0 V60 C4 108 76 108 76 60 V0"],
+  W:[130,"M2 0 L34 96 L65 8 L96 96 L128 0"], Y:[86,"M2 0 L43 48 L84 0 M43 66 V100"]
+};
+const DAYS = ["SUNDAY","MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY"];
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+let shownDay = "";
+function tickClock(){
+  const n = new Date(), word = DAYS[n.getDay()], two = x => String(x).padStart(2,"0");
+  if (word !== shownDay) {
+    shownDay = word;
+    $("day").setAttribute("aria-label", word);
+    $("day").innerHTML = [...word].map(c =>
+      `<svg viewBox="-5 -2 ${G[c][0]+10} 104" aria-hidden="true"><path d="${G[c][1]}"/></svg>`).join("");
+  }
+  $("date").textContent = `${n.getDate()} ${MONTHS[n.getMonth()]}, ${n.getFullYear()}.`;
+  const h = p.format === "12" ? two(n.getHours() % 12 || 12) : two(n.getHours());
+  $("time").textContent = `- ${h}:${two(n.getMinutes())}${p.seconds ? ":" + two(n.getSeconds()) : ""}${p.format === "12" ? (n.getHours() < 12 ? " AM" : " PM") : ""} -`;
+}
+
+/* ---------- Timer and stopwatch (independent; based on real timestamps) ---------- */
+let mode = "timer";
+const T = {running:false, total:0, left:0, end:0};
+const S = {running:false, done:0, since:0, laps:[]};
+const two = v => String(v).padStart(2,"0");
+const fmt = s => `${two(Math.floor(s/3600))}:${two(Math.floor(s%3600/60))}:${two(s%60)}`;
+const swTime = () => S.done + (S.running ? Date.now() - S.since : 0);
+const swFmt = ms => `${fmt(Math.floor(ms/1000))}.${two(Math.floor(ms%1000/10))}`;
+
+// Hours / minutes / seconds pickers
+const FIELDS = [["Hours",99,3600],["Minutes",59,60],["Seconds",59,1]];
+const inputs = FIELDS.map(([name,max], i) => {
+  if (i) $("picker").insertAdjacentHTML("beforeend", '<span class="sep">:</span>');
+  const col = document.createElement("div"); col.className = "col";
+  col.innerHTML = `<button type="button" aria-label="More ${name}"></button>
+    <input inputmode="numeric" autocomplete="off" aria-label="${name}">
+    <button type="button" aria-label="Fewer ${name}"></button><small>${name}</small>`;
+  $("picker").append(col);
+  const [up, down] = col.querySelectorAll("button"), box = col.querySelector("input");
+  const step = d => { box.value = two((+box.value + d + max + 1) % (max + 1)); commit(); box.dispatchEvent(new Event("stepped")); };
+  [[up,1],[down,-1]].forEach(([b,d]) => {
+    let wait, rep;
+    const stop = () => { clearTimeout(wait); clearInterval(rep); };
+    b.addEventListener("pointerdown", e => { if (e.button) return; stop(); step(d);
+      wait = setTimeout(() => rep = setInterval(() => step(d), 80), 400); });
+    ["pointerup","pointerleave","pointercancel"].forEach(ev => b.addEventListener(ev, stop));
+    b.addEventListener("click", e => { if (e.detail === 0) step(d); }); // keyboard press
+  });
+  col.addEventListener("wheel", e => { e.preventDefault(); step(e.deltaY < 0 ? 1 : -1); }, {passive:false});
+  // Typing rolls digits in from the right, then jumps to the next field (like a microwave or Windows Clock)
+  let typed = 0, prev = "00";
+  const arm = () => { typed = 0; prev = box.value; box.select(); };
+  box.addEventListener("focus", arm);
+  box.addEventListener("stepped", () => { typed = 0; prev = box.value; });
+  box.addEventListener("click", arm);
+  box.addEventListener("input", e => {
+    if (e.inputType && e.inputType.startsWith("delete")) { box.value = "0" + prev[0]; typed = 0; }
+    else {
+      const d = (e.data ?? box.value).replace(/\D/g,"").slice(-2);
+      if (!d) { box.value = prev; return; }
+      let v = ((typed ? prev.slice(-1) : "0") + d).slice(-2);
+      if (+v > max) v = "0" + d.slice(-1);
+      box.value = v; typed += d.length;
+    }
+    prev = box.value; commit();
+    if (typed >= 2) { typed = 0; if (inputs[i+1]) inputs[i+1].focus(); else box.blur(); }
+  });
+  box.addEventListener("blur", () => box.value = two(Math.min(max, +box.value)));
+  box.addEventListener("keydown", e => {
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); step(e.key === "ArrowUp" ? 1 : -1); }
+    else if (e.key === "Enter") { box.blur(); $("start").click(); }
+  });
+  return box;
+});
+function showDuration(){ FIELDS.forEach(([,max,unit], i) => inputs[i].value = two(Math.floor(p.duration/unit) % (i ? 60 : 100))); }
+function commit(){
+  p.duration = FIELDS.reduce((sum,[,max,unit], i) => sum + Math.min(max, +inputs[i].value)*unit, 0);
+  save(); draw();
+}
+
+function draw(){
+  const sw = mode === "stopwatch", t = sw ? S : T;
+  const idle = !sw && !T.total; // nothing started yet: show the pickers
+  $("picker").hidden = !idle; $("digits").hidden = idle;
+  $("progress").hidden = sw || idle; $("laps").hidden = !sw;
+  $("lap").hidden = !sw; $("lap").disabled = !S.running;
+  const text = sw ? swFmt(swTime()) : fmt(Math.ceil(T.left/1000));
+  if (!idle) $("digits").textContent = text;
+  if (T.total) $("progress").firstElementChild.style.transform = `scaleX(${1 - T.left/T.total})`;
+  const started = sw ? swTime() > 0 : T.total > 0;
+  $("start").classList.toggle("on", t.running);
+  $("start").title = (t.running ? "Pause" : started ? "Resume" : "Start") + " (Space)";
+  $("start").setAttribute("aria-label", $("start").title);
+  $("start").disabled = idle && !p.duration;
+  document.title = started ? `${text.split(".")[0]} · ${sw ? "Stopwatch" : "Timer"}` : "Clock and Timer";
+}
+function sync(){
+  if (!T.running) return;
+  T.left = Math.max(0, T.end - Date.now());
+  if (!T.left) finish();
+}
+function toggle(){
+  if (mode === "stopwatch") {
+    if (S.running) { S.done = swTime(); S.running = false; }
+    else { S.since = Date.now(); S.running = true; }
+  } else if (T.running) { sync(); T.running = false; }
+  else {
+    if (!T.total) { if (!p.duration) return; T.total = T.left = p.duration*1000; }
+    audio(); T.end = Date.now() + T.left; T.running = true;
+  }
+  draw();
+}
+function reset(){
+  if (mode === "stopwatch") { Object.assign(S, {running:false, done:0, laps:[]}); $("laps").innerHTML = ""; }
+  else Object.assign(T, {running:false, total:0, left:0});
+  draw();
+}
+function lap(){
+  if (!S.running) return;
+  const now = swTime(), split = now - (S.laps.at(-1) || 0);
+  S.laps.push(now);
+  $("laps").insertAdjacentHTML("afterbegin", `<li><span>Lap ${S.laps.length}</span><span>+${swFmt(split)}</span><span>${swFmt(now)}</span></li>`);
+}
+function setMode(m){
+  mode = m;
+  document.querySelectorAll("#tabs .chip").forEach(b => b.classList.toggle("active", b.dataset.mode === m));
+  draw();
+}
+function finish(){
+  Object.assign(T, {running:false, total:0, left:0});
+  ring();
+  toast("Time's up!");
+  setMode("timer");
+}
+
+/* ---------- Alarm ---------- */
+let ac;
+function audio(){
+  const A = window.AudioContext || window.webkitAudioContext;
+  if (!A) return null;
+  ac ||= new A(); if (ac.state === "suspended") ac.resume().catch(() => {});
+  return ac;
+}
+function ring(){
+  const c = audio(); if (!c || !p.volume) return;
+  const v = p.volume/100*.35;
+  const note = (f, at, len, type) => {
+    const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at;
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t+.02);
+    g.gain.exponentialRampToValueAtTime(.0001, t+len);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t+len+.05);
+  };
+  if (p.alarm === "beep") [0,.25,.5].forEach(t => note(880,t,.16,"square"));
+  else if (p.alarm === "gong") [196,293.66,392].forEach(f => note(f,0,2.8,"sine"));
+  else [0,.75,1.5].forEach(t => { note(660,t,1.3,"sine"); note(1320,t,.8,"sine"); });
+}
+
+/* ---------- Animated scenes (original artwork drawn on canvas) ---------- */
+const cv = $("bg-canvas"), c = cv.getContext("2d");
+let W, H, stars = [], trees = [];
+function seeded(seed){ return () => (seed = (seed*16807) % 2147483647) / 2147483647; }
+function resize(){
+  W = cv.width = innerWidth + 60; H = cv.height = innerHeight + 60;
+  const r = seeded(7);
+  stars = Array.from({length:220}, () => ({x:r()*W, y:r()*H*.8, s:r()*1.6+.3, f:r()*6}));
+  trees = [0,1,2].map(layer => Array.from({length:Math.ceil(W/(30+layer*14))+2}, (_, i) => {
+    const x = i*(30+layer*14) + r()*20, edge = Math.abs(x/W - .5)*2;
+    return {x, h:H*(.04 + edge*edge*(.12+layer*.11) + r()*.06), f:r()*6};
+  }));
+}
+function grad(stops){ const g = c.createLinearGradient(0,0,0,H); stops.forEach(s => g.addColorStop(...s)); return g; }
+function hill(base, amp, freq, phase, color){
+  c.beginPath(); c.moveTo(0,H);
+  for (let x=0; x<=W+12; x+=12) c.lineTo(x, base + Math.sin(x*freq+phase)*amp + Math.sin(x*freq*2.3+phase*1.7)*amp*.4);
+  c.lineTo(W,H); c.fillStyle = color; c.fill();
+}
+function sky(t, count){
+  c.fillStyle = "#fff";
+  for (const s of stars.slice(0,count)) { c.globalAlpha = .35 + .5*Math.abs(Math.sin(t*.8+s.f)); c.fillRect(s.x,s.y,s.s,s.s); }
+  c.globalAlpha = 1;
+}
+const SCENES = {
+  forest(t){
+    c.fillStyle = grad([[0,"#0b2c46"],[.4,"#1f6a80"],[.62,"#f2a477"],[.75,"#ffd58a"],[1,"#173a52"]]); c.fillRect(0,0,W,H);
+    sky(t,60);
+    const sx = W/2, sy = H*.66, g = c.createRadialGradient(sx,sy,0,sx,sy,H*.3);
+    g.addColorStop(0,"rgba(255,246,200,.95)"); g.addColorStop(.2,"rgba(255,215,140,.6)"); g.addColorStop(1,"rgba(255,190,120,0)");
+    c.fillStyle = g; c.fillRect(0,0,W,H);
+    hill(H*.68,H*.035,.006,1,"#5b7f8c"); hill(H*.75,H*.03,.008,4,"#2d5a6c");
+    ["#1c4256","#102b3e","#07172a"].forEach((col,i) => {
+      const base = H*(.79+i*.085); c.fillStyle = col;
+      for (const tr of trees[i]) {
+        const sway = Math.sin(t*.9+tr.f)*tr.h*.014, w = tr.h*.17;
+        for (let k=0;k<6;k++) { const y = base - tr.h + k*tr.h*.14, s = w*(.35+k*.16);
+          c.beginPath(); c.moveTo(tr.x+sway*(6-k)/6, y); c.lineTo(tr.x-s, y+tr.h*.27); c.lineTo(tr.x+s, y+tr.h*.27); c.fill(); }
+      }
+      hill(base,H*.012,.01,i*2,col);
+    });
+    for (const s of stars.slice(0,35)) { // fireflies
+      c.fillStyle = `rgba(255,230,150,${.25+.5*Math.abs(Math.sin(t+s.f*3))})`;
+      c.beginPath(); c.arc(s.x+Math.sin(t*.4+s.f)*30, H*.72+s.y*.3+Math.cos(t*.5+s.f)*18, 1.8, 0, 7); c.fill();
+    }
+  },
+  stars(t){
+    c.fillStyle = grad([[0,"#050817"],[.6,"#131c3d"],[1,"#2b2a55"]]); c.fillRect(0,0,W,H);
+    sky(t,220);
+    const k = (t % 7)/7;
+    if (k < .12) { const x = W*.8 - k*W*2, y = H*.1 + k*H*1.5; c.strokeStyle = "rgba(255,255,255,.8)";
+      c.beginPath(); c.moveTo(x,y); c.lineTo(x+90,y-55); c.stroke(); }
+    hill(H*.84,H*.05,.004,2,"#0b1026"); hill(H*.91,H*.03,.007,5,"#05070f");
+  },
+  waves(t){
+    c.fillStyle = grad([[0,"#10233f"],[.55,"#3b6f8f"],[1,"#9cc7c9"]]); c.fillRect(0,0,W,H);
+    ["#3c7d94","#2b6580","#1c4c69","#123651","#0a2138"].forEach((col,i) =>
+      hill(H*(.56+i*.09), H*.018+i*2, .007-i*.0008, t*(.4+i*.18)+i*2, col));
+  }
+};
+// Jagged mountain ridge through [x, y] points given as fractions of the screen
+function ridge(pts, color){
+  c.beginPath(); c.moveTo(0,H); pts.forEach(([x,y]) => c.lineTo(x*W, y*H)); c.lineTo(W,H); c.fillStyle = color; c.fill();
+}
+function glow(x, y, r, rgb){
+  const g = c.createRadialGradient(x,y,0,x,y,r); g.addColorStop(0,`rgba(${rgb},.8)`); g.addColorStop(1,`rgba(${rgb},0)`);
+  c.fillStyle = g; c.fillRect(x-r,y-r,r*2,r*2);
+}
+function disc(x, y, r, color){ c.fillStyle = color; c.beginPath(); c.arc(x,y,r,0,7); c.fill(); }
+function falling(t, count, speed, drift, paint){
+  stars.slice(0,count).forEach((s,i) => {
+    const y = (s.y/.8 + t*speed*(.5+s.s*.5)) % (H+20) - 10;
+    const x = ((s.x + Math.sin(t*.7+s.f)*30 + t*drift) % (W+20) + W+20) % (W+20) - 10;
+    paint(x, y, s, i);
+  });
+}
+Object.assign(SCENES, {
+  aurora(t){
+    c.fillStyle = grad([[0,"#030a1a"],[.7,"#0b2a3f"],[1,"#123a4a"]]); c.fillRect(0,0,W,H);
+    sky(t,180);
+    c.save(); c.globalCompositeOperation = "lighter";
+    [["80,255,170",.34,0],["70,190,255",.27,2],["180,110,255",.2,4]].forEach(([rgb,base,ph]) => {
+      for (let x=0; x<W; x+=6) {
+        const y = H*base + Math.sin(x*.004+t*.25+ph)*H*.09 + Math.sin(x*.011-t*.4+ph)*H*.03;
+        const len = H*(.2+.1*Math.sin(x*.02+t*.7+ph)), a = .12+.08*Math.sin(x*.035+t+ph*2);
+        const g = c.createLinearGradient(0,y-len,0,y+20);
+        g.addColorStop(0,`rgba(${rgb},0)`); g.addColorStop(.85,`rgba(${rgb},${a})`); g.addColorStop(1,`rgba(${rgb},0)`);
+        c.fillStyle = g; c.fillRect(x,y-len,6,len+20);
+      }
+    });
+    c.restore();
+    ridge([[0,.78],[.14,.66],[.27,.76],[.44,.62],[.6,.77],[.76,.65],[.9,.76],[1,.7]],"#08192b");
+    hill(H*.86,H*.025,.008,3,"#040b14");
+  },
+  lake(t){
+    const hz = H*.64;
+    c.fillStyle = grad([[0,"#1b1b4b"],[.35,"#6a3d7c"],[.55,"#e8708a"],[.64,"#ffbe7d"],[.65,"#8a4c78"],[1,"#141336"]]); c.fillRect(0,0,W,H);
+    sky(t,50);
+    glow(W*.5,hz-H*.07,H*.24,"255,225,170"); disc(W*.5,hz-H*.07,H*.055,"#fff0cf");
+    const peaks = [[0,.5],[.12,.38],[.24,.54],[.33,.47],[.45,.63],[.58,.6],[.68,.43],[.8,.56],[.89,.4],[1,.52]];
+    for (const [flip,col] of [[false,"#35264f"],[true,"rgba(38,26,70,.6)"]]) {
+      c.beginPath(); c.moveTo(0,hz);
+      peaks.forEach(([x,y]) => c.lineTo(x*W, flip ? hz+(hz-y*H)*.6 : y*H));
+      c.lineTo(W,hz); c.fillStyle = col; c.fill();
+    }
+    for (let i=0;i<26;i++) { // shimmer on the water
+      const y = hz + 4 + i*i*(H-hz)/700, w = 20 + i*5 + Math.sin(t*1.5+i)*14;
+      c.fillStyle = `rgba(255,215,165,${.6-i*.02})`; c.fillRect(W*.5-w/2+Math.sin(t+i*1.7)*10, y, w, 2);
+    }
+  },
+  snow(t){
+    c.fillStyle = grad([[0,"#1d3461"],[.6,"#6f8fb8"],[1,"#cfdcec"]]); c.fillRect(0,0,W,H);
+    disc(W*.8,H*.18,H*.05,"#f4f7ff"); glow(W*.8,H*.18,H*.18,"220,232,255");
+    ridge([[0,.7],[.18,.45],[.34,.68],[.55,.4],[.74,.66],[.88,.52],[1,.66]],"#8aa3c6");
+    for (const [x,y] of [[.18,.45],[.55,.4],[.88,.52]]) {
+      c.fillStyle = "#eef4ff"; c.beginPath(); c.moveTo(x*W,y*H); c.lineTo(x*W+H*.08,y*H+H*.09);
+      c.lineTo(x*W+H*.02,y*H+H*.07); c.lineTo(x*W-H*.02,y*H+H*.1); c.lineTo(x*W-H*.07,y*H+H*.085); c.fill();
+    }
+    c.fillStyle = "#1f3352";
+    for (const tr of trees[2]) { const y = H*.9; c.beginPath(); c.moveTo(tr.x,y-tr.h); c.lineTo(tr.x-tr.h*.22,y); c.lineTo(tr.x+tr.h*.22,y); c.fill(); }
+    hill(H*.89,H*.025,.006,1,"#dbe6f5");
+    falling(t, 220, 35, 8, (x,y,s) => disc(x,y,s.s*1.4,"rgba(255,255,255,.85)"));
+  },
+  sakura(t){
+    c.fillStyle = grad([[0,"#2b2158"],[.45,"#a2558f"],[.75,"#f6a5ae"],[1,"#ffd9c4"]]); c.fillRect(0,0,W,H);
+    disc(W*.74,H*.3,H*.13,"#ffe9e2"); glow(W*.74,H*.3,H*.34,"255,215,220");
+    ridge([[0,.82],[.2,.72],[.4,.5],[.46,.5],[.66,.72],[1,.8]],"#5b3c73");
+    c.beginPath(); // snow cap
+    [[.34,.575],[.4,.5],[.46,.5],[.52,.575],[.47,.55],[.43,.59],[.39,.55]].forEach(([x,y]) => c.lineTo(x*W,y*H));
+    c.fillStyle = "#f7e8f1"; c.fill();
+    hill(H*.83,H*.03,.007,2,"#3a2453"); hill(H*.91,H*.025,.01,5,"#1f1335");
+    c.strokeStyle = "#2a1530"; c.lineCap = "round";
+    const sway = Math.sin(t*.8)*5;
+    [[0,.06,.14,.14,.27,.12,14],[.11,.12,.15,.22,.21,.27,7],[.17,.14,.2,.06,.26,.04,6]].forEach(([a,b,m,n,x,y,w]) => {
+      c.lineWidth = w; c.beginPath(); c.moveTo(a*W,b*H); c.quadraticCurveTo(m*W,n*H,x*W,y*H+sway); c.stroke();
+    });
+    const r = seeded(11);
+    [[.27,.12],[.21,.27],[.26,.04],[.15,.15],[.07,.09]].forEach(([x,y]) => {
+      for (let i=0;i<26;i++) disc(x*W+(r()-.5)*90, y*H+(r()-.5)*60+sway, 4+r()*5, ["#ffc1d6","#ff9fc0","#ffe0ea"][i%3]);
+    });
+    falling(t, 90, 30, 28, (x,y,s,i) => {
+      c.save(); c.translate(x,y); c.rotate(t*(.5+i%3*.3)+s.f); c.fillStyle = "rgba(255,190,212,.9)";
+      c.beginPath(); c.ellipse(0,0,3+s.s*2,2+s.s,0,0,7); c.fill(); c.restore();
+    });
+  }
+});
+const BUILT_IN = {forest:"Sunset forest", stars:"Starry night", waves:"Ocean waves", aurora:"Northern lights", lake:"Twilight lake", snow:"Snowy peaks", sakura:"Cherry blossom"};
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let last = 0;
+function frame(ms){
+  requestAnimationFrame(frame);
+  if (ms - last < 33) return; // cap at about 30 fps to save battery
+  last = ms; const t = reduce ? 0 : ms/1000;
+  if (!cv.hidden) SCENES[SCENES[p.scene] ? p.scene : "forest"](t);
+}
+
+/* ---------- Background library: your files are kept in IndexedDB next to the built-in scenes ---------- */
+function store(mode, work){
+  return new Promise((ok, no) => {
+    const r = indexedDB.open("focus_timer_bg",1);
+    r.onupgradeneeded = () => r.result.createObjectStore("files");
+    r.onerror = () => no(r.error);
+    r.onsuccess = () => {
+      const tx = r.result.transaction("files", mode), out = work(tx.objectStore("files"));
+      tx.oncomplete = () => { r.result.close(); ok(out); };
+      tx.onerror = tx.onabort = () => { r.result.close(); no(tx.error); };
+    };
+  });
+}
+const mine = new Map(); // id -> {name, video, url}
+function remember(id, file){
+  mine.set(id, {name:file.name || "My background", video:file.type.startsWith("video/"), url:URL.createObjectURL(file)});
+}
+function background(){
+  const own = mine.get(p.scene), video = !!own && own.video, v = $("bg-video");
+  cv.hidden = !!own;
+  v.hidden = !video; $("bg-image").hidden = !own || video;
+  if (video) { if (v.getAttribute("src") !== own.url) v.src = own.url; v.play().catch(() => {}); }
+  else { v.pause(); if (own) $("bg-image").style.backgroundImage = `url("${own.url}")`; }
+}
+function choose(id){
+  p.scene = id; save(); background();
+  document.querySelectorAll(".tile").forEach(el => el.classList.toggle("active", el.dataset.id === id));
+}
+function tile(id, name, preview){
+  const el = document.createElement("div"); el.className = "tile" + (p.scene === id ? " active" : ""); el.dataset.id = id;
+  const b = document.createElement("button"); b.type = "button"; b.title = name; b.setAttribute("aria-label", name);
+  const label = document.createElement("span"); label.textContent = name;
+  b.append(preview, label); b.onclick = () => choose(id); el.append(b);
+  return el;
+}
+function gallery(){
+  const g = $("gallery"); g.innerHTML = "";
+  for (const [id, name] of Object.entries(BUILT_IN)) {
+    const t = document.createElement("canvas"); t.width = 240; t.height = 135;
+    SCENES[id](2); t.getContext("2d").drawImage(cv,0,0,240,135);
+    g.append(tile(id, name, t));
+  }
+  SCENES[BUILT_IN[p.scene] ? p.scene : "forest"](2);
+  for (const [id, m] of mine) {
+    const media = document.createElement(m.video ? "video" : "img");
+    if (m.video) { media.muted = true; media.preload = "metadata"; media.src = m.url + "#t=0.5"; }
+    else { media.src = m.url; media.alt = ""; }
+    const el = tile(id, m.name, media), del = document.createElement("button");
+    del.type = "button"; del.className = "del"; del.textContent = "✕"; del.title = "Remove"; del.setAttribute("aria-label", "Remove " + m.name);
+    del.onclick = async () => {
+      try { await store("readwrite", s => s.delete(id)); } catch {}
+      if (p.scene === id) choose("forest");
+      URL.revokeObjectURL(m.url); mine.delete(id); gallery();
+    };
+    el.append(del); g.append(el);
+  }
+  const add = document.createElement("div"); add.className = "tile";
+  add.innerHTML = '<button type="button" class="add">＋ Add yours</button>';
+  add.firstChild.onclick = () => $("file").click();
+  g.append(add);
+}
+$("file").onchange = async e => {
+  const files = [...e.target.files].filter(f => /^(image|video)\//.test(f.type)); e.target.value = "";
+  let last, failed = false;
+  for (const [i, f] of files.entries()) {
+    last = `u${Date.now()}_${i}`; remember(last, f);
+    try { await store("readwrite", s => s.put(f, last)); } catch { failed = true; }
+  }
+  if (!last) return;
+  navigator.storage?.persist?.().catch(() => {});
+  choose(last); gallery();
+  if (failed) toast("Couldn't save that file for next time (storage may be full).");
+};
+$("bg-video").onerror = () => { if (mine.get(p.scene)?.video) toast("This video can't be played. Try an MP4 (H.264) or WebM file."); };
+async function loadLibrary(){
+  try {
+    const q = await store("readonly", s => ({keys:s.getAllKeys(), values:s.getAll()}));
+    q.keys.result.forEach((id, i) => remember(String(id), q.values.result[i]));
+  } catch {}
+  if (p.scene === "file") p.scene = "bg"; // the single file saved by the previous version
+  if (!BUILT_IN[p.scene] && !mine.has(p.scene)) p.scene = "forest";
+  background();
+  if ($("panel").classList.contains("open")) gallery();
+}
+
+/* ---------- Settings ---------- */
+function apply(){
+  document.documentElement.style.setProperty("--dim", p.dim/100);
+  document.documentElement.style.setProperty("--blur", p.blur+"px");
+  $("date").hidden = !p.showDate; $("clock").style.visibility = p.showClock ? "visible" : "hidden";
+  tickClock();
+}
+["dim","blur","format","seconds","showDate","showClock","alarm","volume"].forEach(k => {
+  const el = $(k), box = el.type === "checkbox";
+  box ? el.checked = p[k] : el.value = p[k];
+  el.addEventListener("input", () => {
+    p[k] = box ? el.checked : el.type === "range" ? +el.value : el.value;
+    save(); apply();
+  });
+});
+
+const panel = open => { if (open) gallery(); $("panel").classList.toggle("open", open); };
+$("gear").onclick = () => panel(true);
+$("close").onclick = () => panel(false);
+$("stage").onclick = () => { panel(false); };
+$("test").onclick = ring;
+function fullscreen(){
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen?.().catch(() => toast("Press F11 for full screen."));
+}
+$("start").onclick = toggle;
+$("reset").onclick = reset;
+$("lap").onclick = lap;
+document.querySelectorAll("#tabs .chip").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+// Stop a mouse-clicked button keeping focus, so Space doesn't press it a second time
+document.addEventListener("mousedown", e => { if (e.target.closest("button")) e.preventDefault(); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { panel(false); $("custom").hidden = true; return; }
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.closest("input,select,button")) return;
+  if (e.code === "Space") { e.preventDefault(); $("start").click(); }
+  else if (e.code === "KeyR") reset();
+  else if (e.code === "KeyF") fullscreen();
+  else if (e.code === "KeyL" && mode === "stopwatch") lap();
+});
+let idleT;
+function wake(){ document.body.classList.remove("idle"); clearTimeout(idleT);
+  idleT = setTimeout(() => { if ((T.running || S.running) && !$("panel").classList.contains("open")) document.body.classList.add("idle"); }, 4000); }
+["mousemove","keydown","touchstart"].forEach(ev => document.addEventListener(ev, wake));
+document.addEventListener("visibilitychange", () => { sync(); tickClock(); });
+addEventListener("resize", resize);
+
+resize(); apply(); showDuration(); setMode("timer"); requestAnimationFrame(frame);
+setInterval(() => { tickClock(); sync(); draw(); }, 200);
+setInterval(() => { if (S.running && mode === "stopwatch") $("digits").textContent = swFmt(swTime()); }, 40);
+loadLibrary();
+})();
+</script>
+</body>
+</html>
